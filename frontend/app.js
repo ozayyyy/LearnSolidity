@@ -25,7 +25,7 @@ function inline(text) {
 
 /* ---------- persistent state ---------- */
 const LS_KEY = 'solidity-real-projects:v1';
-let store = { completedChapters: [], codeByChapter: {}, hintsRevealed: {}, lastChapterId: null, supportShared: false, firstChapterSupportShown: false };
+let store = { completedChapters: [], codeByChapter: {}, hintsRevealed: {}, lastChapterId: null, supportShared: false, firstChapterSupportShown: false, firstChapterSupportPending: false };
 try {
   const raw = localStorage.getItem(LS_KEY);
   if (raw) store = Object.assign(store, JSON.parse(raw));
@@ -933,20 +933,19 @@ async function runCheck() {
         store.completedChapters.push(ch.id);
         save();
       }
+      /* Support popup: once only, and not on Check answer. Completing the
+         first chapter ever (any chapter, any lesson) arms it; it appears
+         when the learner clicks Next chapter, on the next chapter screen.
+         Later chapter completions behave exactly as before. */
+      if (!wasDone && doneCount() === 1 &&
+          !store.firstChapterSupportShown && !store.supportShared) {
+        store.firstChapterSupportPending = true;
+        save();
+      }
       renderResults({ state: 'pass', result, ch });
       const lessonDone = manifest.lessons[ch.lesson - 1].chapters.every((c) => isDone(c.id));
-      /* Support popup: once only, after the first chapter a learner ever
-         completes (any chapter, any lesson). Later chapter completions
-         behave exactly as before. Course completion still shows the
-         support block unless they already shared. */
-      const firstChapterEver = !wasDone && doneCount() === 1 &&
-        !store.firstChapterSupportShown && !store.supportShared;
       if (ch.id === 'L10C05' && doneCount() === chapters.length) {
         setTimeout(showCourseComplete, 650);
-      } else if (firstChapterEver) {
-        store.firstChapterSupportShown = true;
-        save();
-        setTimeout(() => showFirstChapterSupport(ch), 650);
       } else if (ch.chapter === 5 && lessonDone && !wasDone) {
         setTimeout(() => showLessonComplete(ch.lesson), 650);
       }
@@ -1019,7 +1018,7 @@ function renderResults(view) {
       <div class="flex items-center justify-between gap-md flex-wrap">
         <p class="text-primary font-semibold">✓ ${passed} / ${total || passed} tests passed.</p>
         ${next
-          ? `<a href="#${next.id}" class="px-md py-xs rounded-sm bg-primary text-on-primary font-label text-label-md font-semibold">Next chapter →</a>`
+          ? `<a href="#${next.id}" ${store.firstChapterSupportPending ? `data-first-support-next="${ch.id}"` : ''} class="px-md py-xs rounded-sm bg-primary text-on-primary font-label text-label-md font-semibold">Next chapter →</a>`
           : '<a href="#course-complete" class="px-md py-xs rounded-sm bg-primary text-on-primary font-label text-label-md font-semibold">Course complete →</a>'}
       </div>
       ${testList}${fullOutput}
@@ -1192,10 +1191,26 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') closeOverlay();
 });
 
+let firstSupportChapterId = null;
 document.addEventListener('click', (e) => {
   if (e.target.closest('[data-support-share]')) {
     store.supportShared = true;
+    store.firstChapterSupportPending = false;
     save();
+  }
+  const nextLink = e.target.closest('[data-first-support-next]');
+  if (nextLink) {
+    /* Let navigation happen, then show the popup on the next chapter. */
+    firstSupportChapterId = nextLink.getAttribute('data-first-support-next');
+    setTimeout(() => {
+      if (!firstSupportChapterId || store.supportShared) return;
+      const doneCh = byId[firstSupportChapterId];
+      firstSupportChapterId = null;
+      store.firstChapterSupportPending = false;
+      store.firstChapterSupportShown = true;
+      save();
+      if (doneCh) showFirstChapterSupport(doneCh);
+    }, 450);
   }
 });
 
