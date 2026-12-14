@@ -73,6 +73,9 @@ one teaches, and a deep-dive exercise for every project.
 4. **Your tasks**: numbered steps to complete in the starter contract.
 5. **Hints**: revealed one at a time, only when you ask.
 6. **Security note**: what breaks if this mechanism is written wrong.
+7. **Show correct result** (optional): if you are stuck after the hints,
+   reveal the reference solution to study it. Viewing it does not mark
+   the chapter complete. Your own code still has to pass the tests.
 
 ## Checking is behavioural, not answer-matching
 
@@ -106,7 +109,8 @@ python3 checker/check.py verify-all                # every answer passes,
                                                    # every starter compiles
 ```
 
-The checker API (`/health`, `/manifest`, `/chapters/<id>`, `POST /check`)
+The checker API (`/health`, `/manifest`, `/chapters/<id>`,
+`/chapters/<id>/answer`, `POST /check`)
 runs on localhost only and compiles submitted Solidity, so treat it as a
 local development tool. Do not expose it to a network.
 

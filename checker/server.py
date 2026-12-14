@@ -14,6 +14,7 @@ Endpoints:
     GET  /health            -> {"ok": true, "chapters": N}
     GET  /manifest          -> manifest.json contents
     GET  /chapters/<id>     -> chapter metadata + starting code (no answer)
+    GET  /chapters/<id>/answer -> reference solution, fetched only on reveal
     POST /check             -> {"chapter_id": "L01C01", "code": "..."}
                                returns behavioural test result JSON
 """
@@ -84,10 +85,25 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(404, {"ok": False, "error": "manifest.json not generated yet; "
                                  "run python3 tools/build_manifest.py"})
         elif path.startswith("/chapters/"):
-            cid = path.split("/", 2)[2]
+            parts = path.strip("/").split("/")
+            cid = parts[1] if len(parts) > 1 else ""
             ch = checker.get_chapter(cid)
             if not ch:
                 self._send(404, {"ok": False, "error": "unknown chapter"})
+                return
+            if len(parts) == 3 and parts[2] == "answer":
+                answer = ROOT / ch["answer_code_path"]
+                if not answer.exists():
+                    self._send(404, {"ok": False, "error": "answer not found"})
+                    return
+                self._send(200, {
+                    "chapter_id": ch["id"],
+                    "contract_name": ch["contract_name"],
+                    "code": answer.read_text(encoding="utf-8"),
+                })
+                return
+            if len(parts) != 2:
+                self._send(404, {"ok": False, "error": "not found"})
                 return
             view = {k: v for k, v in ch.items() if k != "answer_code_path"}
             starter = ROOT / ch["starting_code_path"]

@@ -1,7 +1,7 @@
 'use strict';
 /* Solidity From Real Projects — integrated frontend.
    Content comes from manifest.json; checking from checker/server.py.
-   Answers are never fetched or displayed. */
+   Answers are fetched only when the learner explicitly reveals one. */
 
 const $ = (sel, root) => (root || document).querySelector(sel);
 const $$ = (sel, root) => Array.from((root || document).querySelectorAll(sel));
@@ -214,6 +214,7 @@ document.addEventListener('keydown', (e) => {
 });
 
 function renderMap(trackId) {
+  document.body.classList.remove('chapter-view');
   const track = TRACKS.find((t) => t.id === trackId) || null;
   $('#app').innerHTML = mapHeader(track) + (track ? trackDetailHtml(track) : directoryHtml());
   wireDropdown();
@@ -588,6 +589,7 @@ function highlightSolidity(code) {
 }
 
 function renderChapter(ch) {
+  document.body.classList.add('chapter-view');
   store.lastChapterId = ch.id;
   save();
   const idx = chapters.indexOf(ch);
@@ -616,8 +618,8 @@ function renderChapter(ch) {
     </div>
   </header>
 
-  <main class="flex-1 flex flex-col lg:flex-row lg:h-[calc(100vh-6rem)] lg:overflow-hidden">
-    <section aria-label="Lesson instructions" class="w-full lg:w-[42%] lg:h-full lg:overflow-y-auto bg-surface border-b lg:border-b-0 lg:border-r border-border-hairline p-lg sm:p-xl flex flex-col gap-xl">
+  <main class="chapter-main flex-1 flex flex-col lg:flex-row lg:min-h-0 lg:overflow-hidden">
+    <section id="lesson-panel" aria-label="Lesson instructions" class="lesson-panel w-full lg:w-[42%] lg:h-full lg:min-h-0 lg:overflow-y-auto bg-surface border-b lg:border-b-0 lg:border-r border-border-hairline p-lg sm:p-xl flex flex-col gap-xl">
       <div>
         <h1 class="font-headline text-headline-lg-mobile sm:text-headline-lg">${esc(ch.title)}</h1>
         <p class="font-body text-body-sm text-on-surface-muted mt-xs">${esc(ch.concept)} · <span class="${diffClass(ch.difficulty)} uppercase font-code text-label-sm">${esc(ch.difficulty)}</span>${isDone(ch.id) ? ' · <span class="text-primary">completed ✓</span>' : ''}</p>
@@ -667,7 +669,7 @@ function renderChapter(ch) {
       </article>
     </section>
 
-    <section aria-label="Code editor and test results" class="w-full lg:w-[58%] lg:h-full flex flex-col lg:overflow-hidden">
+    <section aria-label="Code editor and test results" class="w-full lg:w-[58%] lg:h-full lg:min-h-0 flex flex-col lg:overflow-hidden">
       <div class="flex flex-col h-[420px] lg:h-[62%] border-b border-border-hairline bg-surface-panel shrink-0">
         <div class="h-10 px-md border-b border-border-hairline bg-surface flex items-center justify-between gap-md shrink-0">
           <div class="flex items-center h-full gap-xs" role="tablist" aria-label="Contract files">
@@ -695,13 +697,19 @@ function renderChapter(ch) {
               <button id="reset-yes" type="button" class="px-sm py-xs rounded-sm bg-error text-on-error font-label text-label-md font-semibold cursor-pointer">Confirm</button>
               <button id="reset-no" type="button" class="px-sm py-xs rounded-sm border border-border-hairline text-on-surface-muted font-label text-label-md cursor-pointer hover:text-on-surface">Cancel</button>
             </span>
+            <button id="solution-btn" type="button" class="px-md py-xs min-h-8 rounded-sm bg-transparent border border-border-hairline text-on-surface-muted font-label text-label-md cursor-pointer hover:text-on-surface hover:bg-surface-raised transition-colors duration-state-change">Show correct result</button>
+            <span id="solution-confirm" hidden class="flex items-center gap-xs flex-wrap">
+              <span class="font-body text-body-sm text-on-surface-muted">Reveal the reference solution? Try the hints first if you are close.</span>
+              <button id="solution-yes" type="button" class="px-sm py-xs rounded-sm bg-surface-raised border border-primary text-primary font-label text-label-md font-semibold cursor-pointer hover:brightness-110">Reveal</button>
+              <button id="solution-no" type="button" class="px-sm py-xs rounded-sm border border-border-hairline text-on-surface-muted font-label text-label-md cursor-pointer hover:text-on-surface">Cancel</button>
+            </span>
             <span id="autosave-note" class="font-code text-label-sm text-on-surface-faint hidden sm:inline">autosaved locally</span>
           </div>
           <button id="check-btn" type="button" class="hidden lg:inline-flex items-center justify-center px-lg py-xs min-h-8 rounded-sm bg-primary text-on-primary font-label text-label-md font-semibold cursor-pointer hover:brightness-110 transition-colors duration-state-change disabled:opacity-50 disabled:cursor-not-allowed">Check answer</button>
         </div>
       </div>
 
-      <div class="flex-1 flex flex-col bg-surface lg:h-[38%] overflow-hidden min-h-[220px]">
+      <div class="flex-1 flex flex-col bg-surface lg:h-[38%] lg:min-h-0 overflow-hidden min-h-[220px]">
         <div class="px-lg py-sm border-b border-border-hairline bg-surface-panel flex items-center justify-between gap-sm shrink-0">
           <h2 class="font-code text-label-sm uppercase text-on-surface-muted">Results</h2>
           <span id="results-meta" class="font-code text-label-sm text-on-surface-faint"></span>
@@ -810,6 +818,21 @@ function renderChapter(ch) {
     $('#reset-confirm').hidden = true;
     $('#reset-btn').hidden = false;
     editor.focus();
+  });
+
+  /* ----- reference solution reveal (does not mark complete) ----- */
+  $('#solution-btn').addEventListener('click', () => {
+    $('#solution-btn').hidden = true;
+    $('#solution-confirm').hidden = false;
+  });
+  $('#solution-no').addEventListener('click', () => {
+    $('#solution-confirm').hidden = true;
+    $('#solution-btn').hidden = false;
+  });
+  $('#solution-yes').addEventListener('click', () => {
+    $('#solution-confirm').hidden = true;
+    $('#solution-btn').hidden = false;
+    showSolution(ch);
   });
 
   $('#check-btn').addEventListener('click', runCheck);
@@ -940,6 +963,59 @@ function renderResults(view) {
     ${result.error ? `<p class="text-on-surface-muted">${esc(result.error)}</p>` : ''}
     ${testList}${fullOutput}
   </div>`;
+}
+
+/* ================= REFERENCE SOLUTION ================= */
+async function showSolution(ch) {
+  const shell = (inner) => overlayCard(`
+    <div class="flex items-start justify-between gap-md">
+      <div class="flex flex-col gap-xs min-w-0">
+        <span class="font-code text-label-sm uppercase text-primary">Correct result · ${chapterLabel(ch)}</span>
+        <h2 class="font-headline text-headline-md truncate">${esc(ch.title)}</h2>
+        <p class="font-body text-body-sm text-on-surface-muted">Reference solution for study. Viewing it does not mark this chapter complete; run Check answer with your own code to complete it.</p>
+      </div>
+      <button type="button" data-close-overlay class="px-md py-xs min-h-8 shrink-0 rounded-sm border border-border-hairline text-on-surface-muted font-label text-label-md cursor-pointer hover:text-on-surface hover:bg-surface-raised">Hide</button>
+    </div>
+    ${inner}`, 'max-w-4xl');
+  shell('<p class="font-code text-code-md text-on-surface-muted">Loading reference solution…</p>');
+  try {
+    const r = await fetch(`/chapters/${encodeURIComponent(ch.id)}/answer`);
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const data = await r.json();
+    const code = String(data.code || '');
+    const lines = code.replace(/\n$/, '').split('\n');
+    shell(`
+      <div class="flex items-center justify-between gap-md flex-wrap">
+        <span class="font-code text-label-sm text-on-surface-muted">${esc(data.contract_name || ch.contract_name)}.sol · ${lines.length} lines</span>
+        <button id="solution-copy" type="button" class="px-md py-xs min-h-8 rounded-sm bg-surface-raised border border-border-hairline text-on-surface font-label text-label-md cursor-pointer hover:border-primary hover:text-primary">Copy code</button>
+      </div>
+      <div class="solution-code" role="region" aria-label="Reference solution code">
+        <div class="solution-gutter" aria-hidden="true">${lines.map((_, i) => i + 1).join('<br>')}</div>
+        <pre><code>${highlightSolidity(code)}</code></pre>
+      </div>`);
+    const copyBtn = $('#solution-copy');
+    if (copyBtn) copyBtn.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(code);
+        copyBtn.textContent = 'Copied';
+      } catch (e) {
+        const ta = document.createElement('textarea');
+        ta.value = code;
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand('copy'); copyBtn.textContent = 'Copied'; }
+        catch (err) { copyBtn.textContent = 'Copy failed'; }
+        ta.remove();
+      }
+      setTimeout(() => { copyBtn.textContent = 'Copy code'; }, 1600);
+    });
+  } catch (e) {
+    shell(`<div class="rounded-sm bg-surface border border-border-hairline border-l-2 border-l-warning p-md flex flex-col gap-xs">
+      <p class="font-body text-body-sm text-warning font-semibold">Could not load the reference solution</p>
+      <p class="font-body text-body-sm text-on-surface-muted">The local checker needs to be running to reveal it:</p>
+      <code class="p-sm rounded-sm bg-surface-panel border border-border-hairline font-code text-code-md text-on-surface select-all">python3 checker/server.py</code>
+    </div>`);
+  }
 }
 
 /* ================= COMPLETION OVERLAYS ================= */
