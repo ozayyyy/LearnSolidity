@@ -124,3 +124,7 @@ exercises are welcome. If you add or edit a chapter, keep the structure
 sure the starter compiles and the answer passes its tests
 (`python3 checker/check.py verify-all`), and regenerate the manifest
 (`python3 tools/build_manifest.py`).
+
+## License
+
+MIT — see [LICENSE](LICENSE).
