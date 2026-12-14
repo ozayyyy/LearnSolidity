@@ -25,7 +25,7 @@ function inline(text) {
 
 /* ---------- persistent state ---------- */
 const LS_KEY = 'solidity-real-projects:v1';
-let store = { completedChapters: [], codeByChapter: {}, hintsRevealed: {}, lastChapterId: null, supportShared: false };
+let store = { completedChapters: [], codeByChapter: {}, hintsRevealed: {}, lastChapterId: null, supportShared: false, firstChapterSupportShown: false };
 try {
   const raw = localStorage.getItem(LS_KEY);
   if (raw) store = Object.assign(store, JSON.parse(raw));
@@ -935,8 +935,18 @@ async function runCheck() {
       }
       renderResults({ state: 'pass', result, ch });
       const lessonDone = manifest.lessons[ch.lesson - 1].chapters.every((c) => isDone(c.id));
+      /* Support popup: once only, after the first chapter a learner ever
+         completes (any chapter, any lesson). Later chapter completions
+         behave exactly as before. Course completion still shows the
+         support block unless they already shared. */
+      const firstChapterEver = !wasDone && doneCount() === 1 &&
+        !store.firstChapterSupportShown && !store.supportShared;
       if (ch.id === 'L10C05' && doneCount() === chapters.length) {
         setTimeout(showCourseComplete, 650);
+      } else if (firstChapterEver) {
+        store.firstChapterSupportShown = true;
+        save();
+        setTimeout(() => showFirstChapterSupport(ch), 650);
       } else if (ch.chapter === 5 && lessonDone && !wasDone) {
         setTimeout(() => showLessonComplete(ch.lesson), 650);
       }
@@ -1094,9 +1104,22 @@ function overlayCard(inner, maxW) {
     el.addEventListener('click', closeOverlay));
 }
 
-/* Support block: shown in every lesson-complete and course-complete
-   overlay. It sits inside a screen the learner already sees, so it does
-   not interrupt the flow. */
+/* Support block: shown once after the first chapter a learner completes,
+   and on course completion. Hidden forever once they click a share
+   button (supportShared). */
+
+function showFirstChapterSupport(ch) {
+  overlayCard(`
+    <div class="flex flex-col gap-sm">
+      <span class="font-code text-label-sm uppercase text-primary">First chapter complete</span>
+      <h2 class="font-headline text-headline-lg">${esc(ch.title)}</h2>
+      <p class="font-body text-body-md text-on-surface-muted">Nice work. That is the first mechanism rebuilt and tested.</p>
+    </div>
+    ${supportBlockHtml(`I just completed my first chapter in Learn Solidity: From Real Projects by @sama_pwn, learning Solidity by rebuilding real protocol mechanisms.`)}
+    <div class="flex flex-wrap gap-sm justify-end">
+      <button type="button" data-close-overlay class="px-lg py-sm min-h-10 inline-flex items-center rounded-sm bg-primary text-on-primary font-label text-label-md font-semibold hover:brightness-110">Continue</button>
+    </div>`, 'max-w-lg');
+}
 
 function showLessonComplete(lessonNum) {
   const lesson = manifest.lessons[lessonNum - 1];
@@ -1129,7 +1152,6 @@ function showLessonComplete(lessonNum) {
       </div>
       <span class="font-code text-label-sm text-on-surface-muted tabular-nums">${done} / ${chapters.length} chapters · ${pct}%</span>
     </div>
-    ${supportBlockHtml(`I just completed Lesson ${lessonNum} (${lesson.title}) in Learn Solidity: From Real Projects by @sama_pwn, learning Solidity by rebuilding real protocol mechanisms.`)}
     <div class="flex flex-wrap gap-sm justify-end">
       <a href="#course" data-close-overlay class="px-lg py-sm min-h-10 inline-flex items-center rounded-sm border border-border-hairline text-on-surface-muted font-label text-label-md hover:text-on-surface hover:bg-surface-raised">Back to course</a>
       ${nextLesson
